@@ -1,103 +1,116 @@
 const axios = require('axios');
 const captainModel = require('../models/captain.model');
 
+// ✅ Reusable axios instance with forced IPv4
+const http = axios.create({
+    headers: {
+        "User-Agent": "Mozilla/5.0 (Uber Clone Educational Project)"
+    },
+    timeout: 15000,  // ✅ increased timeout
+    family: 4        // force IPv4
+});
+
+// ✅ GET ADDRESS → COORDINATES
 module.exports.getAddressCoordinate = async (address) => {
-    
-    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(address)}&format=json&limit=1`;
 
-    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}&key=${apiKey}`;
-
-    try {
-        const response = await axios.get(url);
-        if (response.data.status === 'OK') {
-            const location = response.data.results[ 0 ].geometry.location;
-            return {
-                ltd: location.lat,
-                lng: location.lng
-            };
-        } else {
-            throw new Error('Unable to fetch coordinates');
-        }
-    } catch (error) {
-        console.error(error);
-        throw error;
-    }
-}
-
-module.exports.getDistanceTime = async (origin, destination) => {
-    if (!origin || !destination) {
-        throw new Error('Origin and destination are required');
-    }
-
-    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
-
-    const url = `https://maps.googleapis.com/maps/api/distancematrix/json?origins=${encodeURIComponent(origin)}&destinations=${encodeURIComponent(destination)}&key=${apiKey}`;
+    console.log("🔍 Searching address:", address);
+    console.log("🌐 URL:", url);
 
     try {
+        const response = await http.get(url);
 
+        console.log("📦 Response:", response.data);
 
-        const response = await axios.get(url);
-        if (response.data.status === 'OK') {
-
-            if (response.data.rows[ 0 ].elements[ 0 ].status === 'ZERO_RESULTS') {
-                throw new Error('No routes found');
-            }
-
-            return response.data.rows[ 0 ].elements[ 0 ];
-        } else {
-            throw new Error('Unable to fetch distance and time');
+        if (!response.data.length) {
+            throw new Error("No results found for address");
         }
 
+        const loc = response.data[0];
+
+        return {
+            ltd: parseFloat(loc.lat),
+            lng: parseFloat(loc.lon)
+        };
     } catch (err) {
-        console.error(err);
-        throw err;
+        console.error("❌ Error in getAddressCoordinate:", err.message);
+        return null; // ✅ Prevent backend crash
     }
-}
+};
 
+
+
+// ✅ AUTOCOMPLETE SEARCH
 module.exports.getAutoCompleteSuggestions = async (input) => {
-    if (!input) {
-        throw new Error('query is required');
-    }
+    if (!input) throw new Error("query is required");
 
-    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+    const url =
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(input)}&format=json&addressdetails=1&limit=5`;
 
-    console.log("✅ API KEY:", apiKey); // check if key is available
-    console.log("🔍 Input:", input); // check if input is valid
-
-    const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(input)}&key=${apiKey}`;
+    console.log("🔎 Autocomplete URL:", url);
 
     try {
-        const response = await axios.get(url);
-        console.log("🌐 API Response:", response.data); // log the whole response
+        const response = await http.get(url);
 
-        if (response.data.status === 'OK') {
-            return response.data.predictions
-                .map(prediction => prediction.description)
-                .filter(value => value);
-        } else {
-            throw new Error('Unable to fetch suggestions: ' + response.data.status);
-        }
+        return response.data.map(place => place.display_name);
     } catch (err) {
-        console.error("❌ API Error:", err.message);
-        throw err;
+        console.error("❌ API Error (autocomplete):", err.message);
+        return []; // ✅ Prevent crash
     }
-}
+};
 
 
-module.exports.getCaptainsInTheRadius = async (ltd, lng, radius) => {
 
-    // radius in km
+// ✅ GET DISTANCE & TIME (OSRM routing)
+module.exports.getDistanceTime = async (origin, destination) => {
+    if (!origin || !destination) throw new Error("Origin & Destination required");
+
+    try {
+        const originCoords = await module.exports.getAddressCoordinate(origin);
+        const destCoords   = await module.exports.getAddressCoordinate(destination);
+
+        if (!originCoords || !destCoords) {
+            throw new Error("Coordinates not found");
+        }
+
+        const url =
+          `http://router.project-osrm.org/route/v1/driving/${originCoords.lng},${originCoords.ltd};${destCoords.lng},${destCoords.ltd}?overview=false`;
+
+        console.log("🚗 Routing URL:", url);
+
+        const response = await axios.get(url);
+
+        if (response.data.code !== "Ok") {
+            throw new Error("No route found");
+        }
+
+        const route = response.data.routes[0];
+
+        return {
+            distance: {
+                value: route.distance,
+                text: `${(route.distance / 1000).toFixed(2)} km`
+            },
+            duration: {
+                value: route.duration,
+                text: `${Math.round(route.duration / 60)} mins`
+            }
+        };
+    } catch (err) {
+        console.error("❌ Error in getDistanceTime:", err.message);
+        return null;
+    }
+};
 
 
-    const captains = await captainModel.find({
+
+// ✅ GET NEARBY CAPTAINS (Geo query)
+module.exports.getCaptainsInTheRadius = async (ltd, lng, radiusKm) => {
+    return await captainModel.find({
         location: {
             $geoWithin: {
-                $centerSphere: [ [ ltd, lng ], radius / 6371 ]
+                $centerSphere: [[lng, ltd], radiusKm / 6371]  // ✅ Convert KM to radians
             }
         }
     });
-
-    return captains;
-
-
-}
+};

@@ -1,57 +1,36 @@
-import React, { useContext, useEffect, useState } from 'react'
-import { CaptainDataContext } from '../context/CapatainContext'
-import { useNavigate } from 'react-router-dom'
-import axios from 'axios'
+import React, { useContext, useEffect, useState } from "react";
+import axios from "axios";
+import { CaptainDataContext } from "../context/CapatainContext";
+import { useNavigate } from "react-router-dom";
 
-const CaptainProtectWrapper = ({
-    children
-}) => {
+const CaptainProtectWrapper = ({ children }) => {
+    const token = localStorage.getItem("token");
+    const navigate = useNavigate();
 
-    const token = localStorage.getItem('token')
-    const navigate = useNavigate()
-    const { captain, setCaptain } = useContext(CaptainDataContext)
-    const [ isLoading, setIsLoading ] = useState(true)
+    const { captain, setCaptain } = useContext(CaptainDataContext);
 
-
-
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        if (!token) {
-            navigate('/captain-login')
-        }
+        if (!token) return navigate("/captain-login");
 
-        axios.get(`${import.meta.env.VITE_BASE_URL}/captains/profile`, {
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
-        }).then(response => {
-            if (response.status === 200) {
-                setCaptain(response.data.captain)
-                setIsLoading(false)
-            }
-        })
-            .catch(err => {
-
-                localStorage.removeItem('token')
-                navigate('/captain-login')
+        axios
+            .get(`${import.meta.env.VITE_BASE_URL}/captains/profile`, {
+                headers: { Authorization: `Bearer ${token}` }
             })
-    }, [ token ])
+            .then((res) => {
+                setCaptain(res.data);
+                setLoading(false);
+            })
+            .catch(() => {
+                localStorage.removeItem("token");
+                navigate("/captain-login");
+            });
+    }, [token]);
 
-    
+    if (loading) return <div>Loading...</div>;
 
-    if (isLoading) {
-        return (
-            <div>Loading...</div>
-        )
-    }
+    return <>{children}</>;
+};
 
-
-
-    return (
-        <>
-            {children}
-        </>
-    )
-}
-
-export default CaptainProtectWrapper
+export default CaptainProtectWrapper;

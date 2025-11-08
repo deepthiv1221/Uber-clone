@@ -23,6 +23,13 @@ router.get('/get-suggestions',
     mapController.getAutoCompleteSuggestions
 )
 
+router.get('/get-captains-radius',
+    query('ltd').isFloat(),
+    query('lng').isFloat(),
+    query('radius').isFloat(),
+    authMiddleware.authUser, // ✅ required to check captain token
+    mapController.getCaptainsInRadius
+);
 
 
 module.exports = router;

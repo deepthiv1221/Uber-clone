@@ -2,6 +2,7 @@ import React, { useState, useContext } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { UserDataContext } from '../context/UserContext'
+import { SocketContext } from '../context/SocketContext'
 
 
 
@@ -14,9 +15,8 @@ const UserSignup = () => {
 
   const navigate = useNavigate()
 
-
-
   const { user, setUser } = useContext(UserDataContext)
+  const { socket } = useContext(SocketContext)
 
 
 
@@ -37,7 +37,11 @@ const UserSignup = () => {
     if (response.status === 201) {
       const data = response.data
       setUser(data.user)
-      localStorage.setItem('token', data.token)
+      localStorage.setItem('token', data.token);
+      socket.auth = { token: response.data.token };
+      socket.connect();
+
+      
       navigate('/home')
     }
 

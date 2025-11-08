@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { GoogleMap, LoadScript } from '@react-google-maps/api';
+
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
 import axios from 'axios';
@@ -14,7 +14,7 @@ import { useContext } from 'react';
 import { UserDataContext } from '../context/UserContext';
 import { useNavigate } from 'react-router-dom';
 import LiveTracking from '../components/LiveTracking';
-const apiKey = import.meta.env.VITE_MAPS_API_KEY;
+
 
 const Home = () => {
     const [ pickup, setPickup ] = useState('')
@@ -43,22 +43,30 @@ const Home = () => {
     const { user } = useContext(UserDataContext)
 
     useEffect(() => {
-        socket.emit("join", { userType: "user", userId: user._id })
-    }, [ user ])
+        if (!socket || !user) return;
 
-    socket.on('ride-confirmed', ride => {
+        socket.connect();
 
+        // Listen for ride confirmation
+        socket.on('ride-confirmed', ride => {
+            console.log('✅ Ride confirmed:', ride);
+            setVehicleFound(false);
+            setWaitingForDriver(true);
+            setRide(ride);
+        });
 
-        setVehicleFound(false)
-        setWaitingForDriver(true)
-        setRide(ride)
-    })
+        // Listen for ride start
+        socket.on('ride-started', ride => {
+            console.log('🚗 Ride started:', ride);
+            setWaitingForDriver(false);
+            navigate('/riding', { state: { ride } });
+        });
 
-    socket.on('ride-started', ride => {
-        console.log("ride")
-        setWaitingForDriver(false)
-        navigate('/riding', { state: { ride } }) // Updated navigate to include ride data
-    })
+        return () => {
+            socket.off('ride-confirmed');
+            socket.off('ride-started');
+        };
+    }, [socket, user, navigate]);
 
 
     const handlePickupChange = async (e) => {
@@ -186,24 +194,29 @@ const Home = () => {
     }
 
     async function createRide() {
-        const response = await axios.post(`${import.meta.env.VITE_BASE_URL}/rides/create`, {
-            pickup,
-            destination,
-            vehicleType
-        }, {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem('token')}`
-            }
-        })
+        try {
+            const response = await axios.post(`${import.meta.env.VITE_BASE_URL}/rides/create`, {
+                pickup,
+                destination,
+                vehicleType
+            }, {
+                headers: {
+                    Authorization: `Bearer ${localStorage.getItem('token')}`
+                }
+            });
 
-
+            console.log('✅ Ride created:', response.data);
+            setConfirmRidePanel(false);
+            setVehicleFound(true); // Show "Looking for driver" panel
+        } catch (err) {
+            console.error('❌ Error creating ride:', err);
+        }
     }
 
     return (
         <div className='h-screen relative overflow-hidden'>
             <img className='w-16 absolute left-5 top-5' src="https://upload.wikimedia.org/wikipedia/commons/c/cc/Uber_logo_2018.png" alt="" />
-            <div className='h-screen w-screen'>
-                {/* image for temporary use  */}
+            <div className='h-screen w-screen relative z-0'>
                 <LiveTracking />
             </div>
             <div className=' flex flex-col justify-end h-screen absolute top-0 w-full'>

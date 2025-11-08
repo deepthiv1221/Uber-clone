@@ -1,5 +1,6 @@
-const mapService = require('../services/maps.service');
 const { validationResult } = require('express-validator');
+const mapService = require('../services/maps.service');
+  // ✅ unified name
 
 module.exports.getCoordinates = async (req, res, next) => {
     const errors = validationResult(req);
@@ -13,6 +14,7 @@ module.exports.getCoordinates = async (req, res, next) => {
         const coordinates = await mapService.getAddressCoordinate(address);
         res.status(200).json(coordinates);
     } catch (error) {
+        console.error(error);
         res.status(404).json({ message: 'Coordinates not found' });
     }
 };
@@ -48,5 +50,20 @@ module.exports.getAutoCompleteSuggestions = async (req, res, next) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+module.exports.getCaptainsInRadius = async (req, res) => {
+    try {
+        const { ltd, lng, radius } = req.query;
+        const captains = await mapService.getCaptainsInTheRadius(
+            parseFloat(ltd),
+            parseFloat(lng),
+            parseFloat(radius)
+        );
+        res.status(200).json(captains);
+    } catch (error) {
+        console.error("🔴 ERROR in getCaptainsInRadius:", error);
+        res.status(500).json({ message: "Internal server error" });
     }
 };
