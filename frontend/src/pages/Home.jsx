@@ -43,30 +43,22 @@ const Home = () => {
     const { user } = useContext(UserDataContext)
 
     useEffect(() => {
-        if (!socket || !user) return;
+        socket.emit("join", { userType: "user", userId: user._id })
+    }, [ user ])
 
-        socket.connect();
+    socket.on('ride-confirmed', ride => {
 
-        // Listen for ride confirmation
-        socket.on('ride-confirmed', ride => {
-            console.log('✅ Ride confirmed:', ride);
-            setVehicleFound(false);
-            setWaitingForDriver(true);
-            setRide(ride);
-        });
 
-        // Listen for ride start
-        socket.on('ride-started', ride => {
-            console.log('🚗 Ride started:', ride);
-            setWaitingForDriver(false);
-            navigate('/riding', { state: { ride } });
-        });
+        setVehicleFound(false)
+        setWaitingForDriver(true)
+        setRide(ride)
+    })
 
-        return () => {
-            socket.off('ride-confirmed');
-            socket.off('ride-started');
-        };
-    }, [socket, user, navigate]);
+    socket.on('ride-started', ride => {
+        console.log("ride")
+        setWaitingForDriver(false)
+        navigate('/riding', { state: { ride } }) // Updated navigate to include ride data
+    })
 
 
     const handlePickupChange = async (e) => {
@@ -194,6 +186,8 @@ const Home = () => {
     }
 
     async function createRide() {
+        console.log('🚗 Creating ride with:', { pickup, destination, vehicleType });
+        
         try {
             const response = await axios.post(`${import.meta.env.VITE_BASE_URL}/rides/create`, {
                 pickup,
@@ -205,11 +199,12 @@ const Home = () => {
                 }
             });
 
-            console.log('✅ Ride created:', response.data);
+            console.log('✅ Ride created successfully:', response.data);
             setConfirmRidePanel(false);
-            setVehicleFound(true); // Show "Looking for driver" panel
+            setVehicleFound(true);
         } catch (err) {
-            console.error('❌ Error creating ride:', err);
+            console.error('❌ Error creating ride:', err.response?.data || err.message);
+            alert('Failed to create ride: ' + (err.response?.data?.message || err.message));
         }
     }
 

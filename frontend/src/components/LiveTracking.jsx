@@ -1,101 +1,73 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
+import L from 'leaflet'
 import 'leaflet-defaulticon-compatibility'
 import 'leaflet-defaulticon-compatibility/dist/leaflet-defaulticon-compatibility.css'
-import L from 'leaflet'
-import axios from 'axios'
 
-// Custom icon for captains
-const captainIcon = new L.Icon({
-  iconUrl: 'https://cdn-icons-png.flaticon.com/512/3097/3097170.png',
-  iconSize: [40, 40],
-  iconAnchor: [20, 40],
-  popupAnchor: [0, -40]
-});
+const center = [
+    -3.745,
+    -38.523
+];
 
-const LiveTracking = ({ pickup, destination }) => {
-  const [pickupCoordinates, setPickupCoordinates] = useState([12.9716, 77.5946]); // Default Bengaluru
-  const [captains, setCaptains] = useState([]);
+const LiveTracking = () => {
+    const [ currentPosition, setCurrentPosition ] = useState(center);
 
-  // Fetch nearby captains
-  useEffect(() => {
-    const fetchNearbyCaptains = async () => {
-      try {
-        const response = await axios.get(
-          `${import.meta.env.VITE_BASE_URL}/maps/get-captains-radius`,
-          {
-            params: {
-              ltd: pickupCoordinates[0],
-              lng: pickupCoordinates[1],
-              radius: 5 // 5 km radius
-            },
-            headers: {
-              Authorization: `Bearer ${localStorage.getItem('token')}`
-            }
-          }
-        );
-        console.log('📍 Nearby captains:', response.data);
-        setCaptains(response.data);
-      } catch (err) {
-        console.log('Error fetching captains:', err);
-      }
-    };
+    useEffect(() => {
+        navigator.geolocation.getCurrentPosition((position) => {
+            const { latitude, longitude } = position.coords;
+            setCurrentPosition([
+                latitude,
+                longitude
+            ]);
+        });
 
-    const interval = setInterval(fetchNearbyCaptains, 5000); // Update every 5 seconds
-    fetchNearbyCaptains(); // Initial fetch
+        const watchId = navigator.geolocation.watchPosition((position) => {
+            const { latitude, longitude } = position.coords;
+            setCurrentPosition([
+                latitude,
+                longitude
+            ]);
+        });
 
-    return () => clearInterval(interval);
-  }, [pickupCoordinates]);
+        return () => navigator.geolocation.clearWatch(watchId);
+    }, []);
 
-  return (
-    <div
-      style={{
-        height: '100%',
-        width: '100%',
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        zIndex: 0,
-        pointerEvents: 'none'
-      }}
-    >
-      <MapContainer
-        center={pickupCoordinates}
-        zoom={13}
-        style={{ height: '100%', width: '100%' }}
-      >
-        <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; OpenStreetMap contributors'
-        />
-        
-        {/* Pickup marker */}
-        <Marker position={pickupCoordinates}>
-          <Popup>Pickup Location</Popup>
-        </Marker>
+    useEffect(() => {
+        const updatePosition = () => {
+            navigator.geolocation.getCurrentPosition((position) => {
+                const { latitude, longitude } = position.coords;
 
-        {/* Captain markers */}
-        {captains.map((captain, index) => (
-          captain.location && captain.location.coordinates && captain.location.coordinates.length === 2 ? (
-            <Marker
-              key={captain._id || index}
-              position={[captain.location.coordinates[1], captain.location.coordinates[0]]} // [lat, lng]
-              icon={captainIcon}
-            >
-              <Popup>
-                <div>
-                  <p className="font-semibold">{captain.fullname?.firstname} {captain.fullname?.lastname}</p>
-                  <p className="text-sm">{captain.vehicle?.vehicleType}</p>
-                  <p className="text-xs text-gray-600">{captain.vehicle?.plate}</p>
-                </div>
-              </Popup>
+                console.log('Position updated:', latitude, longitude);
+                setCurrentPosition([
+                    latitude,
+                    longitude
+                ]);
+            });
+        };
+
+        updatePosition();
+
+        const intervalId = setInterval(updatePosition, 10000);
+
+        return () => clearInterval(intervalId);
+    }, []);
+
+    return (
+        <MapContainer
+            center={currentPosition}
+            zoom={15}
+            style={{ width: '100%', height: '100%' }}
+        >
+            <TileLayer
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            />
+            <Marker position={currentPosition}>
+                <Popup>Your location</Popup>
             </Marker>
-          ) : null
-        ))}
-      </MapContainer>
-    </div>
-  )
+        </MapContainer>
+    )
 }
 
 export default LiveTracking

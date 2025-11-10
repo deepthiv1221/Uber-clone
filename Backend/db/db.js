@@ -6,7 +6,7 @@ function connectToDb() {
         socketTimeoutMS: 45000, // Close sockets after 45s of inactivity
     };
 
-    mongoose.connect(process.env.DB_CONNECT, connectionOptions)
+    mongoose.connect(process.env.MONGO_URI, connectionOptions)
         .then(() => {
             console.log('✅ Successfully connected to MongoDB');
         })

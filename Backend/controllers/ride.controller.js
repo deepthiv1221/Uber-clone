@@ -14,36 +14,31 @@ module.exports.createRide = async (req, res) => {
     const { userId, pickup, destination, vehicleType } = req.body;
 
     try {
-        console.log('🚗 Creating ride...', { pickup, destination, vehicleType });
         const ride = await rideService.createRide({ user: req.user._id, pickup, destination, vehicleType });
-        console.log('✅ Ride created with ID:', ride._id);
-        
         res.status(201).json(ride);
 
         const pickupCoordinates = await mapService.getAddressCoordinate(pickup);
-        console.log('📍 Pickup coordinates:', pickupCoordinates);
+
+
 
         const captainsInRadius = await mapService.getCaptainsInTheRadius(pickupCoordinates.ltd, pickupCoordinates.lng, 2);
-        console.log(`👨‍✈️ Found ${captainsInRadius.length} captains nearby`);
 
         ride.otp = ""
 
         const rideWithUser = await rideModel.findOne({ _id: ride._id }).populate('user');
 
-        captainsInRadius.forEach(captain => {
-            console.log(`📤 Sending ride request to captain ${captain.fullname.firstname} (${captain.socketId})`);
+        captainsInRadius.map(captain => {
+
             sendMessageToSocketId(captain.socketId, {
                 event: 'new-ride',
                 data: rideWithUser
-            });
-        });
+            })
 
-        if (captainsInRadius.length === 0) {
-            console.log('⚠️ No captains found in radius');
-        }
+        })
 
     } catch (err) {
-        console.log('❌ Error creating ride:', err);
+
+        console.log(err);
         return res.status(500).json({ message: err.message });
     }
 
